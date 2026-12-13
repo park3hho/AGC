@@ -185,7 +185,9 @@ FE와 BE가 공유하는 API 스펙. 변경 시 이 문서를 먼저 수정한�
   | `options` | ✅ | 1개 이상, 같은 (옵션1, 옵션2) 조합 중복 불가 |
   | `options[].option1` | ✅ | 1~200자 |
   | `options[].option2` | | 200자 이하 |
-  | `options[].price_cny` | ✅ | 0 초과, 소수 둘째 자리까지 |
+  | `options[].price_cny` | ✅ (미국 제품 제외) | 0 초과, 소수 둘째 자리까지. 제품 `source_country` 가 `US` 면 안 보내도 됨 (0 으로 저장) |
+  | `options[].price_usd` | 미국 제품 ✅ | 달러 상품가, 0 초과, 소수 둘째 자리까지 (2026-12-13, migration 70). 응답 옵션 · 요약(`min_price_usd` · `max_price_usd`)에도 문자열로 나온다 |
+  | `options[].ship_usd` | | 아마존이 보여 주는 한국행 배송비 (달러, 상품 1개 기준), 0 이상. 비우면 null |
   | `options[].photo_url` | | 옵션별 사진 (예: 맛별 사진). 규칙은 `photo_url` 과 같음 |
   | `options[].barcode` | | 바코드(GTIN). 공백·하이픈을 지운 뒤 숫자 8~14자리만 (중국 상품은 보통 69로 시작하는 13자리). 모르면 비운다 — 임의 번호 금지. 쿠팡 공식 브랜드 상품 등록에 필요 (2026-10-27) |
 - Response 200: `{"status": "success", "price_survey": PriceSurvey}`
@@ -269,7 +271,9 @@ FE와 BE가 공유하는 API 스펙. 변경 시 이 문서를 먼저 수정한�
   "created_at": "...", "updated_at": "..."
 }
 ```
-**PriceSurveySummary** = PriceSurvey 에서 `options` 를 빼고 `min_price_cny` · `max_price_cny` (문자열)를 넣은 것.
+**PriceSurveySummary** = PriceSurvey 에서 `options` 를 빼고 `min_price_cny` · `max_price_cny` · `min_price_usd` · `max_price_usd` (문자열)를 넣은 것.
+
+미국 제품(`source_country = US`)은 옵션마다 `price_usd` 가 필수(없으면 400)이고 `price_cny` 는 0 으로 저장된다. 위안 제품은 `price_cny` 가 필수(없으면 400). `price_usd` · `ship_usd` 도 위안 가격처럼 최근 조사 값이 옵션의 현재 원가가 된다. PATCH `/price-surveys/{id}` 의 `options[]` 도 같은 칸을 받는다. 쿠팡·네이버 가격 책정 저장(PUT `/products/{id}/pricing/{coupang|naver}`)은 미국 제품이면 400 (미지원).
 `option_count` = 옵션 총 종류 (옵션 행 수로 계산).
 
 ---
@@ -541,6 +545,8 @@ FE와 BE가 공유하는 API 스펙. 변경 시 이 문서를 먼저 수정한�
   - `history`: 날짜 최근 순 최대 30건 (하루 1건, 기본값은 들어가지 않음)
   - `trend` (`days` 를 줬을 때만): 최근 `days` 일 동안 **서버가 저장한 기록**, 오래된 → 최근. 외부 과거 데이터는 넣지 않는다. 31일보다 길면 하루 마지막 값 하나씩.
   - FxPoint: `{"at": "2026-10-21T00:14:54+00:00", "cny_krw": "198.5400", "source": "hana"}` — `at` = 저장 시각
+
+- 달러 · 엔화 (2026-12-13, migration 70): `FxRate` 에 `usd_krw` (1달러당 원) · `usd_source` · `jpy100_krw` (**100엔당 원** — 하나은행 고시 표기 그대로, 1엔 기준 아님) · `jpy_source` 가 같이 나온다. `current` 는 값이 있는 가장 최근 날 것으로 채우고 `usd_date` · `jpy_date` 로 기준일을 준다. 달러를 한 번도 못 받았으면 임시값 1,325.5 (`usd_source: "default"`), 엔화는 null. `history` 의 날짜 행은 그날 받은 값 그대로(못 받은 날은 null). 매일 오전 9시 위안과 같은 때 함께 받는다 (하나은행 → open.er-api, 하나가 실패해도 위안·다른 통화는 그대로 저장). 엔화는 수집 · 저장 · 조회까지만 — 가격 계산에는 아직 안 쓴다.
 
 ### POST /exchange-rate/refresh — 지금 받아오기
 환율을 바로 받아와 오늘(KST) 값으로 저장한다. **오늘 직접 입력한 값이 있어도 받은 값으로 바꾼다.**
