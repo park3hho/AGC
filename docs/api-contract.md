@@ -1039,3 +1039,15 @@ PUT `/competitor-prices/watch` 요청 (제품 × 판매처 × 옵션, 옵션을 
 - 자동: 구매·집운 중 `pay_method=alipay` + `charged_source` 에 '잔액' + 결제 시각 ≥ 장부 시작(기초 잔액) → 결제 기록. 다시 계산하면 그 기록의 `charged_krw`·`charged_source`("알리페이 잔액 선입선출 ¥…×…")·`charged_status=settled` 를 고치고 FIN 지출을 다시 보냄. 구매·집운 저장 때마다 뒤에서 다시 계산(`alipay_ledger.kick`).
 - 결제 시각보다 늦게 들어온 충전은 그 결제에 못 씀. 모자라면 `short_cny` + 마지막 충전 환율(없으면 202)로 임시 계산.
 - 장부 시작: 2026-11-20 22:34 KST 기초 잔액 ¥639.72 (1위안 202원 가정). 그 전 결제는 예전 202원 규칙 그대로.
+
+## 데이터베이스 — /product-db (2026-12-18, migration 76)
+- 목적: 제품마다 업로드에 쓰는 자료(매입 링크 · 기록가격 · 실매입가 · 상표 · 바코드 · 고시정보 · 상세)가 있는지, 판매처(쿠팡 · 네이버 · 11번가 · G마켓·옥션 · 자사몰)마다 어디까지 올라갔고 왜 막혔는지 한 번에. 판정은 BE 요건표 `core/listing_requirement_config.py` 하나 (`services/product/readiness.py` 가 계산).
+- 권한 research. 읽기 전용 화면 — 마켓에는 아무것도 보내지 않는다.
+- `GET /product-db` → `{items[], counts{total, missing{자료 코드: 개수}, channels{판매처: {상태: 개수}}}, channels[{key,label}], materials[{key,label}], states[{key,label}]}`
+  - `items[]`: `{id, code, title_ko, title_cn, photo_url, country, platform, link{url, platform, shop}|null(1순위 매입 링크), link_count, options, priced, price{currency, min, max}|null, costed(실매입가 있는 옵션 수), cost_diff_pct(기록가와 가장 큰 차이 %), last_cost_at, barcodes, measured, brand{id, name, tm_no, tm_office, tm_status, coupang_status} | {id:null, text(상세페이지 표기)} | null, detail(approved·review·null), notice_missing[], missing[자료 코드], channels{판매처: {state, reasons[]?, notes[]?, listed?, counts?}}}` — 빈 값은 빼고 보낸다.
+  - 판매처 `key`: `coupang` · `naver` · `11st` · `esm`(G마켓·옥션 한 칸) · `shop`. `state`: `selling` · `pending` · `rejected` · `stopped`(올라가 있음) / `ready`(올릴 수 있음) / `blocked`(자료가 빠져 못 올림, `reasons`) / `na`(대상 국가 아님).
+  - 자료 코드: `link1` · `link2` · `price` · `cost` · `brand` · `tm` · `barcode` · `notice` · `detail` · `measure`.
+- `GET /product-db/{product_id}` → `{item}` — 위 항목 + `links[{survey_id, code, priority, url, platform, shop, date, prices{옵션 id: {currency, price}}}]` · `option_rows[{id, option1, option2, price{currency, price}, barcode, measures, last_cost, last_cost_currency, last_cost_at, last_purchase_id}]` · `listings{platform: [{id, no, status, url, title, listed_at, source, memo}]}` · `prices{platform: {n, min, max, in_band}}` · `blocks[{platform, option_key, reason, detail, source, seen_at}]` · `exports[platform]` · `brand` 전체(`name_zh, name_en, text, tm_app_no, tm_reg_no, tm_url`). 없는 제품 404.
+- `POST /product-db/sync` → `{result}` — 다시 맞추기: 등록 장부 파일(`/private/market/st_sent.json` · `esm_sent.json` · `esm/prep.json` · `esm/prepopt.json`) → `market_listing(source='ledger')` · `listing_block`, 상표 연결(`product.brand_id`, 이름 정확 일치만), 최근 실매입가(`product_option.last_cost`), 조사 매입처 빈 칸. 우리 DB 만 고친다. 10분마다 자동(`auto_loop` 의 `product_db`, 장부가 바뀌었을 때만 · 실매입가는 6시간마다).
+- 가격조사(`/price-surveys`) 칸 추가: `priority`(1~9, 기본 1 — 1 = 지금 사는 곳, 2 이상 = 차순위 매입 링크) · `source_platform` · `shop_name`. POST · PATCH 에서 받는다. 제품의 '최근 조사'(현재 원가 · 구매 링크)는 `priority` 가 작은 것부터 고르므로 차순위 조사는 현재 원가를 바꾸지 않는다.
+- 마켓 등록 기록 `platform` 값에 `11st` · `gmarket` 이 장부에서 들어온다 (`source='ledger'`). G마켓 번호를 아직 모르는 줄은 `market_product_id = 'sent:{제품 id[:옵션 id]}'`.
