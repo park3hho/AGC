@@ -1020,7 +1020,11 @@ PUT `/competitor-prices/watch` 요청 (제품 × 판매처 × 옵션, 옵션을 
 ### 미국 구매(아마존) 기록 — /ops/us-purchases (2026-12-19, 테이블 us_purchase)
 - `POST /ops/us-purchases {order_code, platform_order_no, asin?, item_usd?, ship_usd?, tax_usd?, total_usd?, eta?, note?}` → `{id, order_code}`. 같은 아마존 주문번호면 409. 기록하면 추적 기록 `purchase_created`(data.step '아마존 구매') + 단계 재판정(처리).
 - `GET /ops/us-purchases?order_code=&order_id=` → `{items:[{id, order_id, order_code, platform, platform_order_no, asin, item_usd, ship_usd, tax_usd, total_usd, status(ordered|shipped|delivered|cancelled), eta, tracking_no, purchased_at}]}`. 주문 상세 금액 탭(구매 = item_usd + tax_usd, 운임비 = ship_usd, 달러 × 원/달러 × 1.015 추정)이 쓴다.
-- 주문 `progress` (GET /orders · /orders/{id}): 미국 구매가 있고 집운 기록이 없으면 `{step 0~2, label(아마존 구매|아마존 배송|배송 완료), total 3, us: status}`.
+- 주문 `progress` (GET /orders · /orders/{id}): 미국 구매가 있고 집운 기록이 없으면 `{step 0~2, label(아마존 구매|아마존 배송|배송 완료), total 3, us: status, decl_missing, tracking, kr_courier, kr_tracking_no}`.
+- `GET /orders` 목록 항목에 `source_country`(US·CN) · `source_platform`(amazon·taobao) — 판매자 코드 앞부분(제품 코드)으로 찾음, 못 찾으면 없음 (2026-12-19).
+- `PATCH /ops/us-purchases/{id} {status?, carrier?, tracking_no?, hbl?, eta?, kr_courier?(COURIERS 키), kr_tracking_no?, note?}` → `{purchase, changed}`. 보낸 칸만. shipped/delivered 면 shipped_at·delivered_at 자동, 추적 기록 purchase_changed(step '아마존 배송' 또는 '국내 배송'), kr_tracking_no 가 들어오면 국내 배송 기록(source us) 생성. GET 응답에도 carrier · hbl · shipped_at · delivered_at · customs_status · customs_cleared_at · kr_courier · kr_tracking_no · note (migration 81).
+- 통관: 서버 통관 조회(30분)가 발송된 미국 구매를 hbl → tracking_no → kr_tracking_no 순으로 UNI-PASS 조회, 잡힌 번호를 hbl 로. `GET /import-declarations/pending` 에 미국 B/L 도 (source amazon, us_purchase_ids, bl_confirmed, orders[].shipper_urls).
+- 할 일(GET /ops/tasks): `us_track`(아마존 발송 전 · 국내 송장 없음), 국내 송장이 있고 마켓 송장 없으면 `invoice`(target.kind us_purchase).
 
 ### 구매 소포 · 환불 칸
 - `GET /taobao-purchases/{id}/packages` → `{items, gate:{packages, arrived, need, complete}}`
