@@ -1017,6 +1017,11 @@ PUT `/competitor-prices/watch` 요청 (제품 × 판매처 × 옵션, 옵션을 
 - `POST /ops/orders/{id}/mark {delay_requested_at?, deadline_stage?(d3|d1|over|"")}` — 보낸 칸만.
 - `POST /ops/bundles/{code}/notified {note?, notified_at?, clear?}` — 집운 결제 안내 보냄 표시 (jiyun_pay_notice → jiyun_pay_wait).
 
+### 미국 구매(아마존) 기록 — /ops/us-purchases (2026-12-19, 테이블 us_purchase)
+- `POST /ops/us-purchases {order_code, platform_order_no, asin?, item_usd?, ship_usd?, tax_usd?, total_usd?, eta?, note?}` → `{id, order_code}`. 같은 아마존 주문번호면 409. 기록하면 추적 기록 `purchase_created`(data.step '아마존 구매') + 단계 재판정(처리).
+- `GET /ops/us-purchases?order_code=&order_id=` → `{items:[{id, order_id, order_code, platform, platform_order_no, asin, item_usd, ship_usd, tax_usd, total_usd, status(ordered|shipped|delivered|cancelled), eta, tracking_no, purchased_at}]}`. 주문 상세 금액 탭(구매 = item_usd + tax_usd, 운임비 = ship_usd, 달러 × 원/달러 × 1.015 추정)이 쓴다.
+- 주문 `progress` (GET /orders · /orders/{id}): 미국 구매가 있고 집운 기록이 없으면 `{step 0~2, label(아마존 구매|아마존 배송|배송 완료), total 3, us: status}`.
+
 ### 구매 소포 · 환불 칸
 - `GET /taobao-purchases/{id}/packages` → `{items, gate:{packages, arrived, need, complete}}`
 - `POST /taobao-purchases/{id}/packages {tracking_no, courier?, status(shipped|arrived|problem), shipped_at?, arrived_at?, last_text?, memo?}` — 첫 추가면 구매의 기존 운송장도 소포 1 로 같이 남김.
