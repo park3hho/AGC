@@ -840,6 +840,7 @@ FE와 BE가 공유하는 API 스펙. 변경 시 이 문서를 먼저 수정한�
 `{"total", "discount", "discount_market", "discount_seller", "paid", "fee", "fee_detail": [{"label","amount"}], "fee_rate", "settlement", "estimated", "actual"}`
 - 네이버: total = totalProductAmount · discount = productDiscountAmount + deliveryDiscountAmount · discount_seller = sellerBurdenProductDiscountAmount + sellerBurdenStoreDiscountAmount · discount_market = discount − seller · paid = totalPaymentAmount · fee = paymentCommission + knowledgeShoppingSellingInterlockCommission (+ sale · channel) · settlement = expectedSettlementAmount (estimated false).
 - 쿠팡 (orderItems 중 이 줄의 vendorItemId): total = orderPrice · discount = discountPrice · discount_market = coupangDiscount · discount_seller = instantCouponDiscount + downloadableCouponDiscount · paid = total − discount · fee = round(total × 11.66%) (fee_rate, core/pricing_config 쿠팡 기본) · settlement = total − fee − seller (estimated true). 매출내역이 오면 settlement = 실제 정산액, actual true.
+- 11번가 (2026-12-29 확인): total = ordAmt · discount = ordAmt − ordPayAmt · paid = ordPayAmt · fee = totSelFee(= 판매가×15% − 할인×80%) · settlement = stlPlnAmt(= total − discount − fee, 할인의 20% 만 실제로 깎임). 이익은 settlement 로만 계산하고 discount 를 또 빼지 않는다. 화면은 할인 금액만 보여 주고 부담 구분은 표시하지 않는다.
 - `settlement_date`: 쿠팡 매출내역의 정산일.
 - 쿠팡 실제 정산액: 수집 때 `GET /v2/providers/openapi/apis/api/v1/revenue-history` (recognitionDate 31일 · 어제까지, 자동 수집이면 6시간에 한 번) → `market_order.settlement_actual` + OrderEvent `settled`.
 
